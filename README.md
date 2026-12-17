@@ -1,159 +1,123 @@
-# AetherPulse: Penstabil Jaringan Seluler dan Nirkabel Jalur Ganda
+<p align="center">
+  <img src="./docs/assets/cover.jpg" alt="AetherPulse Multipath Network Telemetry Banner" width="100%" />
+</p>
 
-Proyek riset terbuka, spesifikasi arsitektur protokol, dan implementasi penstabil koneksi game seluler real-time (Mobile Legends) untuk perangkat Android Samsung Galaxy A53 dan peladen perantara tepi di kawasan Eropa Utara (Helsinki, Finlandia).
+<h1 align="center">AetherPulse</h1>
+
+<p align="center">
+  <strong>Dual Radio Stabilizer &amp; Edge Relay Architecture</strong><br />
+  Riset terbuka, spesifikasi protokol, serta implementasi penstabil koneksi jaringan jalur ganda (WiFi dan seluler 4G/5G secara serentak) bagi klien Android Kotlin dan peladen perantara tepi berbasis Go serta Python.
+</p>
+
+<p align="center">
+  <a href="#realitas-fisika-jaringan">Fisika Jaringan</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#arsitektur-sistem">Arsitektur</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#integrasi-depin-dan-pembayaran-mikro">Model DePIN</a>
+  &nbsp;&middot;&nbsp;
+  <a href="#panduan-menjalankan-server-dan-klien">Panduan Build</a>
+  &nbsp;&middot;&nbsp;
+  <a href="./LICENSE">Lisensi MIT</a>
+</p>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Android-Kotlin%20VpnService-060E1F?style=flat-square&logo=kotlin&logoColor=22D3EE" alt="Kotlin Android" />
+  <img src="https://img.shields.io/badge/Edge%20Relay-Go%20%26%20Python-060E1F?style=flat-square&logo=go&logoColor=818CF8" alt="Go and Python" />
+  <img src="https://img.shields.io/badge/Algorithm-O(1)%20Bitmask%20Dedup-0D1E3F?style=flat-square&logoColor=22D3EE" alt="O(1) Deduplication" />
+  <img src="https://img.shields.io/badge/License-MIT-22D3EE?style=flat-square" alt="Lisensi MIT" />
+</p>
 
 ---
 
-## Pernyataan Ilmiah dan Realitas Teknis
+## Realitas Fisika Jaringan
 
-Sebelum mengimplementasikan proyek ini, sangat penting memahami hukum fisika jaringan yang tidak dapat dilanggar oleh algoritma perangkat lunak apa pun:
+Sebelum menjalankan implementasi, penting untuk memahami batasan hukum fisika transmisi data lintas benua:
 
-1. Ketergantungan Mutlak pada Kabel Bawah Laut  
-Data digital dari Indonesia menuju Eropa tidak dapat dipindahkan secara instan tanpa melewati media fisik. Jarak kabel serat optik bawah laut dari Jakarta ke Helsinki adalah sekitar 15.900 kilometer. Kecepatan cahaya dalam kaca silika serat optik adalah 204.190 kilometer per detik. Oleh karena itu, batas waktu bolak-balik (Round Trip Time atau RTT) fisik murni berada pada kisaran 160 milidetik hingga 210 milidetik. Tidak ada aplikasi yang bisa menurunkan angka latensi dasar ini menjadi hijau rendah (seperti 20 milidetik lokal) karena batasan hukum perambatan elektromagnetik.
+1. **Batas Propagasi Kabel Serat Optik Bawah Laut:** Jarak rute kabel laut dari Jakarta menuju Eropa Utara (Helsinki, Finlandia) berkisar 15.900 kilometer dengan kecepatan perambatan cahaya di kaca silika sekitar 204.190 kilometer per detik. Batas waktu bolak balik fisik murni (*Round Trip Time*) berada pada kisaran 160 hingga 210 milidetik dan tidak dapat diturunkan di bawah batas propagasi elektromagnetik oleh algoritma perangkat lunak mana pun.
 
-![Peta Topologi Rute Kabel Bawah Laut](docs/assets/cable_route_map.svg)
+![Peta Topologi Rute Kabel Bawah Laut](./docs/assets/cable_route_map.svg)
 
-2. Pengaruh Ukuran Paket Data terhadap Latensi  
-Memperkecil ukuran paket game (misalnya dari 156 byte menjadi 78 byte) hanya menghemat waktu transmisi sebesar 0.03 milidetik pada koneksi broadband 20 Mbps standar. Penghematan 0.03 milidetik sama sekali tidak berpengaruh pada total latensi 190 milidetik. Pengurangan ukuran data bertujuan menghemat kuota, bukan menurunkan nilai milidetik ping.
+2. **Dampak Ukuran Paket terhadap Latensi:** Memperkecil muatan paket game dari 156 byte ke 78 byte pada koneksi 20 Mbps hanya menghemat 0,03 milidetik waktu serialisasi, yang berfokus pada penghematan kuota, bukan pemangkasan jarak propagasi.
+3. **Masalah Nyata yang Diselesaikan AetherPulse:** Sistem ini berfokus menghilangkan fluktuasi jeda (*jitter*) agar ping bertahan datar di batas terendah tanpa lonjakan ke 400 atau 900 milidetik, mencegah kehilangan paket udara lewat pengiriman paralel WiFi dan seluler serentak, serta melompati antrean kemacetan router (*bufferbloat*) melalui penandaan DSCP 46 (*Expedited Forwarding*).
 
-3. Apa yang Sebenarnya Diselesaikan oleh AetherPulse  
-Meskipun latensi dasar tidak dapat diturunkan di bawah 160 milidetik, AetherPulse memecahkan masalah utama yang dihadapi pemain game:
-* Menghilangkan variasi jeda (jitter) sehingga ping stabil konstan pada angka terendah tanpa lonjakan mendadak ke 400 milidetik atau 900 milidetik.
-* Mencegah hilangnya paket (packet loss) di udara dengan mengirimkan salinan data ganda secara paralel melalui Wi-Fi dan jaringan 4G/5G secara serentak.
-* Melompati antrean kemacetan router rumahan (bufferbloat) menggunakan penandaan prioritas Wi-Fi Voice Queue (DSCP Expedited Forwarding).
-
-![Grafik Telemetri Latensi dan Kestabilan](docs/assets/latency_stability_chart.svg)
+![Grafik Telemetri Latensi dan Kestabilan](./docs/assets/latency_stability_chart.svg)
 
 ---
 
 ## Arsitektur Sistem
 
-![Diagram Alur Arsitektur AetherPulse](docs/assets/multipath_architecture_flowchart.svg)
+![Diagram Alur Arsitektur AetherPulse](./docs/assets/multipath_architecture_flowchart.svg)
 
-Sistem AetherPulse terbagi menjadi dua komponen utama:
-
-### 1. Klien Android (Samsung Galaxy A53)
-* Berjalan sebagai layanan latar belakang Android VpnService.
-* Mengikat antarmuka radio Wi-Fi dan radio Seluler (4G/5G) secara bersamaan melalui ConnectivityManager NetworkCallback.
-* Melakukan duplikasi paket game UDP dan mengirimkannya secara serentak melalui kedua kartu radio.
-* Mengaktifkan penguncian perangkat keras Wi-Fi Full Low Latency Lock untuk mencegah modul nirkabel masuk ke mode hemat daya (Power Save Polling).
-* Menerapkan penandaan lalu lintas DSCP 46 (Expedited Forwarding) sehingga router memprioritaskan paket game di atas lalu lintas perangkat lain.
-
-### 2. Peladen Perantara Tepi (Edge Relay Server di Helsinki, Finlandia)
-* Menerima aliran paket ganda dari klien Android.
-* Menggunakan algoritma penyaring deduplikasi Sliding Window Bitmask berkecepatan konstan O(1) untuk memilih paket yang tiba paling cepat dan membuang paket duplikat yang terlambat.
-* Meneruskan muatan data game langsung ke peladen game tujuan melalui koneksi lokal berlatensi sangat rendah di Eropa.
+| Komponen | Teknologi | Tanggung Jawab Teknis |
+| :--- | :--- | :--- |
+| Klien Android | Kotlin, `VpnService`, `ConnectivityManager` | Mengikat radio WiFi dan seluler secara bersamaan, menggandakan paket UDP game secara paralel, mengaktifkan *WiFi Full Low Latency Lock*, serta menandai lalu lintas DSCP 46 |
+| Peladen Relai Tepi (Go) | Go, UDP Relay, XOR FEC, Bitmask Dedup | Menerima aliran paket ganda, menjalankan deduplikasi *Sliding Window Bitmask* berkecepatan konstan `O(1)`, memilih paket tercepat, dan meneruskan langsung ke peladen tujuan |
+| Peladen Relai Prototipe (Python) | Python 3, `relay_server.py` | Implementasi referensi cepat untuk pengujian protokol, simulasi jitter, dan validasi deduplikasi |
+| Makalah Riset | Markdown & Diagram SVG (`RESEARCH_PAPERS/`) | Dokumentasi ilmiah fisika jaringan, spesifikasi arsitektur, dan analisis desentralisasi DePIN |
 
 ---
 
-## Integrasi Peer to Peer dan DePIN Blockchain
+## Integrasi DePIN dan Pembayaran Mikro
 
-![Diagram Alur DePIN dan Pembayaran Mikro](docs/assets/depin_settlement_flowchart.svg)
+![Diagram Alur DePIN dan Pembayaran Mikro](./docs/assets/depin_settlement_flowchart.svg)
 
-Melalui pemanfaatan arsitektur terdesentralisasi, AetherPulse dapat dioperasikan tanpa ketergantungan pada entitas perusahaan VPN komersial terpusat:
-1. Pasar Kuota Game Mikro (Pay-per-Match): Menggunakan kanal pembayaran mikro off-chain sehingga pemain hanya membayar biaya sekitar Rp 50 per pertandingan (~25 MB) tanpa biaya langganan bulanan.
-2. Bukti Kualitas Latensi Kriptografis (Proof of Latency): Node relai diverifikasi secara independen. Jika server mengalami lonjakan ping di atas SLA yang disepakati, saldo jaminan (staking) pemilik server dipotong secara otomatis.
-3. Tahan Sensor dan CGNAT Bypass: Kademlia DHT memfasilitasi pembukaan lubang NAT (UDP Hole Punching) tanpa memerlukan server STUN/TURN terpusat.
+Riset ini turut memodelkan skema pengoperasian relai tepi terdesentralisasi:
+
+1. **Kuota Mikro per Pertandingan:** Memanfaatkan kanal penyelesaian mikro di luar rantai utama (*off chain*) sehingga pengguna hanya membayar sesuai konsumsi nyata per sesi pertandingan tanpa langganan tetap.
+2. **Bukti Kualitas Latensi Kriptografis:** Node relai dipantau secara independen dengan mekanisme pemotongan jaminan (*slashing*) otomatis apabila gagal memenuhi batas SLA kestabilan ping.
+3. **Konektivitas Tahan CGNAT:** Memanfaatkan Kademlia DHT untuk membantu pembukaan jalur *UDP Hole Punching* tanpa bergantung pada server pusat tunggal.
 
 ---
 
-## Struktur Direktori Repositori
+## Struktur Direktori
 
-```
+```text
 aetherpulse/
-├── README.md
-├── docs/
-│   └── assets/
-│       ├── cable_route_map.svg
-│       ├── multipath_architecture_flowchart.svg
-│       ├── latency_stability_chart.svg
-│       └── depin_settlement_flowchart.svg
 ├── RESEARCH_PAPERS/
-│   ├── NETWORK_PHYSICS_AND_LATENCY.md
-│   ├── ARCHITECTURE_SPECIFICATION.md
-│   └── BLOCKCHAIN_P2P_DEPIN_ANALYSIS.md
+│   ├── NETWORK_PHYSICS_AND_LATENCY.md         # Analisis fisika kabel laut & RTT
+│   ├── ARCHITECTURE_SPECIFICATION.md          # Spesifikasi protokol & paket biner
+│   └── BLOCKCHAIN_P2P_DEPIN_ANALYSIS.md       # Model ekonomi mikro & Proof of Latency
+├── android/                                   # Aplikasi klien Android (Kotlin + Gradle)
 ├── server/
-│   ├── go/
-│   │   ├── cmd/server/main.go
-│   │   ├── internal/protocol/packet.go
-│   │   ├── internal/dedup/sliding_window.go
-│   │   ├── internal/fec/xor_fec.go
-│   │   ├── internal/relay/udp_relay.go
-│   │   ├── go.mod
-│   │   └── Dockerfile
-│   └── python/
-│       ├── relay_server.py
-│       └── requirements.txt
-├── android/
-│   ├── app/
-│   │   ├── src/main/
-│   │   │   ├── AndroidManifest.xml
-│   │   │   ├── res/layout/activity_main.xml
-│   │   │   └── java/com/bridgeplay/stabilizer/
-│   │   │       ├── service/BridgeVpnService.kt
-│   │   │       ├── network/DualNetworkBinder.kt
-│   │   │       ├── protocol/PacketMultiplexer.kt
-│   │   │       ├── protocol/FecEncoder.kt
-│   │   │       ├── optimization/WifiLatencyOptimizer.kt
-│   │   │       └── ui/MainActivity.kt
-│   │   └── build.gradle.kts
-│   ├── build.gradle.kts
-│   └── settings.gradle.kts
-└── deploy/
-    ├── docker-compose.yml
-    └── setup_vps.sh
+│   ├── go/                                    # Edge relay produksi (Go + Dockerfile)
+│   └── python/                                # Prototipe relay server (Python)
+├── deploy/                                    # Docker Compose & skrip setup VPS Linux
+├── docs/assets/                               # Cover banner & 4 diagram telemetri SVG
+├── LICENSE                                    # Lisensi MIT
+└── README.md                                  # Dokumentasi utama proyek
 ```
 
 ---
 
-## Panduan Pemasangan dan Menjalankan Sistem
+## Panduan Menjalankan Server dan Klien
 
-### Bagian A: Menjalankan Peladen di VPS Finlandia
+### Menjalankan Edge Relay dengan Docker
 
-Peladen dapat dijalankan pada sistem operasi Linux Ubuntu atau Debian di pusat data Helsinki (misalnya Hetzner Cloud atau penyedia lainnya).
-
-1. Eksekusi skrip optimasi kernel:
 ```bash
-sudo bash deploy/setup_vps.sh
+git clone https://github.com/YerikhoArfensiasEffendi/aetherpulse.git
+cd aetherpulse/deploy
+docker compose up -d --build
 ```
 
-2. Jalankan peladen perantara:
+### Menjalankan Prototipe Relay Python Secara Lokal
 
-Pilihan Menggunakan Python (Instan tanpa kompilasi):
 ```bash
-python3 server/python/relay_server.py --listen-port 8910 --target-host 127.0.0.1 --target-port 30000
+cd server/python
+pip install -r requirements.txt
+python3 relay_server.py
 ```
 
-Pilihan Menggunakan Docker:
-```bash
-cd deploy
-docker compose up -d
-```
+### Membangun Klien Android
 
-### Bagian B: Menjalankan Aplikasi di Samsung Galaxy A53
-
-1. Buka folder android/ pada Android Studio.
-2. Hubungkan Samsung Galaxy A53 menggunakan kabel data USB dan aktifkan USB Debugging.
-3. Lakukan build dan instalasi aplikasi ke ponsel.
-4. Buka aplikasi AetherPulse Stabilizer:
-   * Masukkan alamat IP publik VPS Finlandia tempat peladen dijalankan.
-   * Masukkan port 8910.
-   * Tekan tombol "Aktifkan Penstabil Jaringan".
-   * Berikan persetujuan dialog izin VPN Android.
-5. Pastikan koneksi Wi-Fi dan Paket Data Seluler keduanya dalam keadaan aktif di ponsel. Sistem secara otomatis menggabungkan kedua radio tersebut.
-6. Buka game Mobile Legends dan nikmati koneksi yang stabil bebas dari lonjakan ping merah.
+Buka direktori `android/` menggunakan Android Studio (JDK 17 dan Android SDK terbaru), lalu jalankan sinkronisasi Gradle untuk membangun APK pengujian pada perangkat fisik.
 
 ---
 
-## Riset Ilmiah Mendalam
+## Pengembang dan Lisensi
 
-Laporan teknis lengkap dan analisis matematis dapat dibaca langsung pada folder RESEARCH_PAPERS:
-1. RESEARCH_PAPERS/NETWORK_PHYSICS_AND_LATENCY.md: Pembuktian matematis kecepatan rambat serat optik dan dekonstruksi penundaan transmisi.
-2. RESEARCH_PAPERS/ARCHITECTURE_SPECIFICATION.md: Spesifikasi detail protokol Multipath Packet Duplication, Forward Error Correction, dan mitigasi WMM.
-3. RESEARCH_PAPERS/BLOCKCHAIN_P2P_DEPIN_ANALYSIS.md: Analisis arsitektur DePIN, Kademlia DHT, dan pembayaran mikro game off-chain.
+Dirancang dan diteliti oleh **[Yerikho Arfensias Effendi](https://github.com/YerikhoArfensiasEffendi)**.
 
----
+Proyek ini dirilis di bawah ketentuan **MIT License**. Keterangan lengkap tersedia pada berkas [LICENSE](./LICENSE).
 
-## Lisensi
-
-Proyek ini dirilis di bawah lisensi publik terbuka MIT License. Siapa pun bebas menggunakan, mempelajari, dan mengembangkan lebih lanjut kode sumber ini untuk keperluan riset dan stabilitas jaringan.
+Hak cipta &copy; 2026 **Yerikho Arfensias Effendi**.
